@@ -2,10 +2,12 @@
 
 Coleção pessoal de userscripts para Tampermonkey, Violentmonkey ou gerenciadores compatíveis.
 
-Este repositório contém dois scripts principais para Instagram:
+Este repositório contém quatro userscripts:
 
 1. **Instagram Unfollow Button** — adiciona um painel com botão na tela de `Seguindo/Following` para deixar de seguir contas em rodadas controladas.
 2. **Instagram to Imginn Global Redirect** — intercepta cliques em links do Instagram em praticamente qualquer site e redireciona para o equivalente direto no Imginn, exceto quando você já está dentro do próprio Instagram.
+3. **RYM → slskd Search** — adiciona uma busca direta do Rate Your Music no slskd.
+4. **RYM + Redacted → slskd search buttons** — oferece buscas separadas por artista, álbum ou ambos no RYM e em páginas selecionadas do Redacted.
 
 > Estes scripts foram feitos para uso pessoal. Sites como Instagram e Imginn mudam HTML, textos, rotas e comportamento com frequência. Se algo parar, provavelmente será necessário ajustar seletores, textos de botão ou mapeamento de URL.
 
@@ -16,7 +18,9 @@ Este repositório contém dois scripts principais para Instagram:
 ```text
 scripts/
 ├── instagram-unfollow-button.user.js
-└── instagram-to-imginn-global.user.js
+├── instagram-to-imginn-global.user.js
+├── rym-red-slskd-buttons.user.js
+└── rym-slskd-search.user.js
 ```
 
 ---
@@ -54,6 +58,27 @@ Formato:
 ```text
 https://raw.githubusercontent.com/angbandz/userscripts/main/scripts/NOME-DO-SCRIPT.user.js
 ```
+
+---
+
+## RYM + Redacted → slskd search buttons
+
+Arquivo:
+
+```text
+scripts/rym-red-slskd-buttons.user.js
+```
+
+O script detecta artista, álbum e créditos compostos e envia a busca à API privada do slskd. Ele funciona em:
+
+- páginas de lançamentos do Rate Your Music;
+- atualizações de collages assinadas no Redacted;
+- páginas finais de lançamentos `torrents.php?id=*`;
+- tabelas de `top10.php`, inclusive variantes Top 100 e Top 250.
+
+No Redacted, cada lançamento recebe um grupo compacto com as ações `artista`, `álbum` e `ambos`. Itens sem artista, como aplicativos, recebem apenas a busca disponível. A API key fica no armazenamento privado do gerenciador de userscripts e pode ser configurada, testada ou apagada pelo menu do script.
+
+Para reduzir trabalho no navegador, a versão atual usa um único manipulador de cliques, cache local da API key e reinjeção agendada apenas quando novos elementos aparecem na página.
 
 ---
 
@@ -288,7 +313,7 @@ Essa abordagem é mais previsível, menos invasiva e mais fácil de debugar.
 
 ## Segurança e privacidade
 
-Os scripts não enviam dados para servidor próprio, não usam APIs externas e não armazenam credenciais.
+Os scripts de Instagram não armazenam credenciais. Os scripts de busca musical enviam somente o texto da consulta ao servidor slskd configurado e guardam a API key no armazenamento privado do gerenciador de userscripts.
 
 Ainda assim, userscripts rodam com acesso à página onde estão ativos. Instale apenas scripts que você consegue revisar ou em que confia.
 
@@ -325,6 +350,14 @@ Isso geralmente significa que a URL foi convertida, mas o Imginn não tem ou nã
 ---
 
 ## Changelog
+
+### 2.0.0 — RYM + Redacted → slskd search buttons
+
+- Adicionado suporte a `torrents.php?id=*` e `top10.php`.
+- Adicionada detecção de créditos múltiplos e `Various Artists`.
+- Substituídas varreduras repetidas por reinjeção agendada.
+- Adicionados manipulador de cliques único, cache da API key e abertura confiável dos resultados.
+- Adicionadas URLs de atualização automática pelo GitHub.
 
 ### 1.0.0 — Instagram Unfollow Button
 

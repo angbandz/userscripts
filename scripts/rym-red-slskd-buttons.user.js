@@ -1,18 +1,24 @@
 // ==UserScript==
 // @name         RYM + Redacted → slskd search buttons
 // @namespace    mindserv-rym-red-slskd
-// @version      1.0.0
-// @description  Adds slskd search buttons for artist, album, and artist + album on RYM album pages and Redacted subscribed collage updates.
+// @version      2.0.0
+// @description  Adds fast, context-aware slskd searches to RYM releases and Redacted collage, torrent-detail, and Top 10 pages.
 // @match        https://rateyourmusic.com/release/*
 // @match        https://www.rateyourmusic.com/release/*
 // @match        https://redacted.sh/userhistory.php?action=subscribed_collages*
+// @match        https://redacted.sh/torrents.php?id=*
+// @match        https://redacted.sh/top10.php*
+// @run-at       document-idle
 // @grant        GM_xmlhttpRequest
 // @grant        GM_notification
 // @grant        GM_getValue
 // @grant        GM_setValue
 // @grant        GM_deleteValue
 // @grant        GM_registerMenuCommand
+// @grant        GM_openInTab
 // @connect      slskd.mindserv.org
+// @updateURL    https://raw.githubusercontent.com/angbandz/userscripts/main/scripts/rym-red-slskd-buttons.user.js
+// @downloadURL  https://raw.githubusercontent.com/angbandz/userscripts/main/scripts/rym-red-slskd-buttons.user.js
 // ==/UserScript==
 
 (() => {
@@ -33,6 +39,9 @@
   const STYLE_ID = "rym-red-slskd-style";
   const MARK_ATTR = "data-slskd-injected";
   const RYM_DONE_ATTR = "data-rym-slskd-done";
+  const QUERY_ATTR = "data-slskd-query";
+  let cachedApiKey;
+  let injectorScheduled = false;
 
   function cleanText(value) {
     return String(value || "")
@@ -88,14 +97,20 @@
   }
 
   function getApiKey() {
-    return GM_getValue(STORAGE_KEYS.apiKey, "");
+    if (cachedApiKey === undefined) {
+      cachedApiKey = GM_getValue(STORAGE_KEYS.apiKey, "");
+    }
+
+    return cachedApiKey;
   }
 
   function setApiKey(apiKey) {
+    cachedApiKey = apiKey;
     GM_setValue(STORAGE_KEYS.apiKey, apiKey);
   }
 
   function deleteApiKey() {
+    cachedApiKey = "";
     GM_deleteValue(STORAGE_KEYS.apiKey);
   }
 
@@ -215,13 +230,38 @@
       .slskd-redacted-btn {
         font-size: 10px;
         padding: 1px 6px;
-        margin-left: 6px;
+        margin-left: 0;
         border-radius: 5px;
       }
 
       .slskd-rym-combined-btn,
       .slskd-redacted-combined-btn {
         margin-left: 6px;
+      }
+
+      .slskd-redacted-actions {
+        display: inline-flex;
+        align-items: center;
+        flex-wrap: wrap;
+        gap: 4px;
+        margin-left: 7px;
+        vertical-align: middle;
+      }
+
+      .slskd-redacted-actions::before {
+        content: "slskd:";
+        color: #999;
+        font: 600 10px/1.3 system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      }
+
+      .slskd-redacted-detail-actions {
+        display: flex;
+        width: fit-content;
+        margin: -6px 0 14px;
+      }
+
+      .slskd-redacted-actions .slskd-redacted-combined-btn {
+        margin-left: 0;
       }
 
       .slskd-fallback-box {
@@ -334,7 +374,15 @@
             ? `${base}/searches/${encodeURIComponent(searchId)}`
             : CONFIG.fallbackOpenUrl;
 
-          window.open(target, "_blank", "noopener,noreferrer");
+          if (typeof GM_openInTab === "function") {
+            GM_openInTab(target, {
+              active: true,
+              insert: true,
+              setParent: true,
+            });
+          } else {
+            window.open(target, "_blank", "noopener,noreferrer");
+          }
         }
       },
       onerror: () => {
@@ -362,14 +410,21 @@
     btn.className = `slskd-inline-btn ${extraClass}`.trim();
     btn.textContent = label;
     btn.title = `Buscar no slskd: ${searchText}`;
-
-    btn.addEventListener("click", (event) => {
-      event.preventDefault();
-      event.stopPropagation();
-      searchSlskd(searchText, btn);
-    });
+    btn.setAttribute(QUERY_ATTR, cleanText(searchText));
 
     return btn;
+  }
+
+  function handleSearchButtonClick(event) {
+    const target = event.target;
+    if (!(target instanceof Element)) return;
+
+    const button = target.closest(`.slskd-inline-btn[${QUERY_ATTR}]`);
+    if (!button || button.disabled) return;
+
+    event.preventDefault();
+    event.stopPropagation();
+    searchSlskd(button.getAttribute(QUERY_ATTR), button);
   }
 
   function insertButtonBesideElement(targetEl, button) {
@@ -539,15 +594,31 @@
   }
 
   // ─────────────────────────────────────────────
-  // Redacted subscribed collage updates
+  // Redacted pages
   // ─────────────────────────────────────────────
 
+  function isRedactedHost() {
+    return location.hostname === "redacted.sh";
+  }
+
   function isRedactedSubscribedCollagesPage() {
-    if (!location.hostname.includes("redacted.sh")) return false;
+    if (!isRedactedHost()) return false;
     if (!location.pathname.endsWith("/userhistory.php")) return false;
 
     const params = new URLSearchParams(location.search);
     return params.get("action") === "subscribed_collages";
+  }
+
+  function isRedactedTorrentDetailPage() {
+    if (!isRedactedHost()) return false;
+    if (!location.pathname.endsWith("/torrents.php")) return false;
+
+    const params = new URLSearchParams(location.search);
+    return params.has("id") && !params.has("action");
+  }
+
+  function isRedactedTop10Page() {
+    return isRedactedHost() && location.pathname.endsWith("/top10.php");
   }
 
   function cleanRedactedText(rawText) {
@@ -558,6 +629,87 @@
       .replace(/\s*\[\s*subscribe\s*\]\s*$/i, "")
       .replace(/\s*\[\s*unsubscribe\s*\]\s*$/i, "")
       .trim();
+  }
+
+  function textBeforeElement(container, element) {
+    if (!container || !element || !container.contains(element)) return "";
+
+    const parts = [];
+    let reachedElement = false;
+
+    function visit(node) {
+      if (reachedElement || node === element) {
+        reachedElement = reachedElement || node === element;
+        return;
+      }
+
+      if (node.nodeType === 3) {
+        parts.push(node.textContent || "");
+        return;
+      }
+
+      for (const child of node.childNodes || []) {
+        visit(child);
+        if (reachedElement) return;
+      }
+    }
+
+    visit(container);
+    return cleanRedactedText(parts.join(" "));
+  }
+
+  function getRedactedReleaseData(container, albumElement) {
+    const album = cleanRedactedText(albumElement?.textContent || "");
+    const creditText = textBeforeElement(container, albumElement)
+      .replace(/\s*[-–—:]\s*$/, "")
+      .trim();
+
+    const linkedArtists = [
+      ...container.querySelectorAll(
+        'a[href^="artist.php?id="], a[href*="/artist.php?id="]'
+      ),
+    ]
+      .map((link) => cleanRedactedText(link.textContent))
+      .filter(Boolean);
+
+    const uniqueArtists = [...new Set(linkedArtists)];
+    const artist = creditText || uniqueArtists.join(" ");
+
+    return {
+      artist,
+      album,
+      combined: joinArtistAlbum(artist, album),
+    };
+  }
+
+  function createRedactedActionGroup(
+    release,
+    extraClass = "",
+    tagName = "span"
+  ) {
+    const group = document.createElement(tagName);
+    group.className = `slskd-redacted-actions ${extraClass}`.trim();
+
+    const actions = [
+      ["artista", release.artist, ""],
+      ["álbum", release.album, ""],
+      ["ambos", release.combined, "slskd-redacted-combined-btn"],
+    ];
+
+    for (const [label, query, extraButtonClass] of actions) {
+      if (!query) continue;
+      if (label === "ambos" && (!release.artist || !release.album)) continue;
+
+      group.appendChild(
+        makeButton(
+          label,
+          query,
+          `slskd-redacted-btn ${extraButtonClass}`.trim()
+        )
+      );
+    }
+
+    return group;
   }
 
   function injectRedactedTorrentGroupButtons() {
@@ -577,36 +729,77 @@
         'a[href^="torrents.php?id="], a[href*="/torrents.php?id="]'
       );
 
-      const artist = cleanRedactedText(artistLink?.textContent || "");
-      const album = cleanRedactedText(albumLink?.textContent || "");
-      const combined = joinArtistAlbum(artist, album);
+      if (!albumLink) continue;
 
-      let lastInserted = null;
+      const release = getRedactedReleaseData(group, albumLink);
+      if (!release.artist && !release.album) continue;
 
-      if (artistLink && artist && !artistLink.hasAttribute(MARK_ATTR)) {
-        artistLink.setAttribute(MARK_ATTR, "1");
-        const artistButton = makeButton("🔎 slskd artista", artist, "slskd-redacted-btn");
-        artistLink.insertAdjacentElement("afterend", artistButton);
-        injected++;
-      }
+      group.insertAdjacentElement(
+        "afterend",
+        createRedactedActionGroup(release)
+      );
+      group.setAttribute(MARK_ATTR, "1");
+      if (artistLink) artistLink.setAttribute(MARK_ATTR, "1");
+      albumLink.setAttribute(MARK_ATTR, "1");
+      injected++;
+    }
 
-      if (albumLink && album && !albumLink.hasAttribute(MARK_ATTR)) {
-        albumLink.setAttribute(MARK_ATTR, "1");
-        const albumButton = makeButton("🔎 slskd álbum", album, "slskd-redacted-btn");
-        albumLink.insertAdjacentElement("afterend", albumButton);
-        lastInserted = albumButton;
-        injected++;
-      }
+    return injected;
+  }
 
-      if (lastInserted && artist && album) {
-        lastInserted.insertAdjacentElement(
-          "afterend",
-          makeButton("🔎 slskd artista + álbum", combined, "slskd-redacted-btn slskd-redacted-combined-btn")
-        );
-        injected++;
-      }
+  function injectRedactedTorrentDetailButtons() {
+    if (!isRedactedTorrentDetailPage()) return 0;
 
-      if (artist || album) group.setAttribute(MARK_ATTR, "1");
+    const heading = document.querySelector("h2");
+    if (!heading || heading.hasAttribute(MARK_ATTR)) return 0;
+
+    const albumElement =
+      heading.querySelector(":scope > span[dir]") ||
+      heading.querySelector("span[dir]");
+    if (!albumElement) return 0;
+
+    const release = getRedactedReleaseData(heading, albumElement);
+    if (!release.artist && !release.album) return 0;
+
+    heading.insertAdjacentElement(
+      "afterend",
+      createRedactedActionGroup(
+        release,
+        "slskd-redacted-detail-actions",
+        "div"
+      )
+    );
+    heading.setAttribute(MARK_ATTR, "1");
+    return 1;
+  }
+
+  function injectRedactedTop10Buttons() {
+    if (!isRedactedTop10Page()) return 0;
+
+    const rows = [
+      ...document.querySelectorAll("table.torrent_table tr.torrent"),
+    ];
+    let injected = 0;
+
+    for (const row of rows) {
+      const groupInfo = row.querySelector(".group_info");
+      const releaseInfo = groupInfo?.querySelector("strong");
+      if (!releaseInfo || releaseInfo.hasAttribute(MARK_ATTR)) continue;
+
+      const albumLink = releaseInfo.querySelector(
+        'a[href^="torrents.php?id="], a[href*="/torrents.php?id="]'
+      );
+      if (!albumLink) continue;
+
+      const release = getRedactedReleaseData(releaseInfo, albumLink);
+      if (!release.artist && !release.album) continue;
+
+      releaseInfo.insertAdjacentElement(
+        "afterend",
+        createRedactedActionGroup(release)
+      );
+      releaseInfo.setAttribute(MARK_ATTR, "1");
+      injected++;
     }
 
     return injected;
@@ -614,14 +807,18 @@
 
   function injectRedactedButtons() {
     injectStyle();
-    if (!isRedactedSubscribedCollagesPage()) return;
+    const collageGroups = isRedactedSubscribedCollagesPage()
+      ? injectRedactedTorrentGroupButtons()
+      : 0;
+    const torrentDetails = injectRedactedTorrentDetailButtons();
+    const top10Groups = injectRedactedTop10Buttons();
+    const total = collageGroups + torrentDetails + top10Groups;
 
-    const torrentButtons = injectRedactedTorrentGroupButtons();
-
-    if (torrentButtons) {
+    if (total) {
       console.log("RED → slskd:", {
-        torrentButtons,
-        collageButtons: 0,
+        collageGroups,
+        torrentDetails,
+        top10Groups,
         hasApiKey: Boolean(getApiKey()),
       });
     }
@@ -637,23 +834,48 @@
       return;
     }
 
-    if (isRedactedSubscribedCollagesPage()) {
+    if (isRedactedHost()) {
       injectRedactedButtons();
     }
   }
 
-  registerMenuCommands();
+  function scheduleInjector() {
+    if (injectorScheduled) return;
+    injectorScheduled = true;
 
-  setTimeout(runInjector, 500);
-  setTimeout(runInjector, 1500);
-  setTimeout(runInjector, 3000);
+    const run = () => {
+      injectorScheduled = false;
+      runInjector();
+    };
 
-  const observer = new MutationObserver(() => {
+    if (typeof window.requestIdleCallback === "function") {
+      window.requestIdleCallback(run, { timeout: 400 });
+    } else {
+      window.setTimeout(run, 80);
+    }
+  }
+
+  function start() {
     runInjector();
-  });
 
-  observer.observe(document.documentElement, {
-    childList: true,
-    subtree: true,
-  });
+    const observer = new MutationObserver((mutations) => {
+      if (mutations.some((mutation) => mutation.addedNodes.length > 0)) {
+        scheduleInjector();
+      }
+    });
+
+    observer.observe(document.documentElement, {
+      childList: true,
+      subtree: true,
+    });
+  }
+
+  registerMenuCommands();
+  document.addEventListener("click", handleSearchButtonClick, true);
+
+  if (document.readyState === "loading") {
+    document.addEventListener("DOMContentLoaded", start, { once: true });
+  } else {
+    start();
+  }
 })();
