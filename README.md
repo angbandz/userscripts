@@ -2,12 +2,13 @@
 
 Coleção pessoal de userscripts para Tampermonkey, Violentmonkey ou gerenciadores compatíveis.
 
-Este repositório contém quatro userscripts:
+Este repositório contém cinco userscripts:
 
 1. **Instagram Unfollow Button** — adiciona um painel com botão na tela de `Seguindo/Following` para deixar de seguir contas em rodadas controladas.
 2. **Instagram to Imginn Global Redirect** — intercepta cliques em links do Instagram em praticamente qualquer site e redireciona para o equivalente direto no Imginn, exceto quando você já está dentro do próprio Instagram.
 3. **RYM → slskd Search** — adiciona uma busca direta do Rate Your Music no slskd.
 4. **RYM + Redacted → slskd search buttons** — oferece buscas separadas por artista, álbum ou ambos no RYM e em páginas selecionadas do Redacted.
+5. **Leitor pessoal: buscar pelo navegador** — quando um site barra o servidor do leitor de feeds de `pessoal.mindserv.org`, busca a página ou o feed pelo próprio navegador e entrega ao leitor.
 
 > Estes scripts foram feitos para uso pessoal. Sites como Instagram e Imginn mudam HTML, textos, rotas e comportamento com frequência. Se algo parar, provavelmente será necessário ajustar seletores, textos de botão ou mapeamento de URL.
 
@@ -19,6 +20,7 @@ Este repositório contém quatro userscripts:
 scripts/
 ├── instagram-unfollow-button.user.js
 ├── instagram-to-imginn-global.user.js
+├── pessoal-leitor-navegador.user.js
 ├── rym-red-slskd-buttons.user.js
 └── rym-slskd-search.user.js
 ```
@@ -79,6 +81,40 @@ O script detecta artista, álbum e créditos compostos e envia a busca à API pr
 No Redacted, cada lançamento recebe um grupo compacto com as ações `artista`, `álbum` e `ambos`. Itens sem artista, como aplicativos, recebem apenas a busca disponível. A API key fica no armazenamento privado do gerenciador de userscripts e pode ser configurada, testada ou apagada pelo menu do script.
 
 Para reduzir trabalho no navegador, a versão atual usa um único manipulador de cliques, cache local da API key e reinjeção agendada apenas quando novos elementos aparecem na página.
+
+---
+
+## Leitor pessoal: buscar pelo navegador
+
+Arquivo:
+
+```text
+scripts/pessoal-leitor-navegador.user.js
+```
+
+Complemento do leitor de feeds de `pessoal.mindserv.org`. Alguns sites (Cloudflare e afins) recusam pedidos vindos de servidor; o mesmo endereço abre normalmente no navegador. O script deixa o leitor pedir ao navegador que busque a página ou o feed, sem trocar de identidade: o pedido sai com o user-agent e o IP de quem está lendo.
+
+### Onde roda
+
+```javascript
+@match https://pessoal.mindserv.org/*
+@match *://*/*
+```
+
+- **Em `pessoal.mindserv.org`:** marca a página como apta e atende aos pedidos do leitor com `GM_xmlhttpRequest`. Só ali o script busca alguma coisa.
+- **Nos demais sites:** só age na aba aberta por «Abrir e capturar», reconhecida por um código de uso único no fim do endereço (`#leitor-captura-…`). Nas outras páginas, lê o endereço e para, sem tocar na página.
+
+### Como usar
+
+- **Buscar pelo meu navegador:** na matéria sem texto completo, o leitor tenta sozinho quando o site já barrou o servidor; o botão repete a tentativa.
+- **Abrir e capturar:** abre o original numa aba. Depois de passar pela verificação, se houver, clique em **Mandar para a Leitura**; o texto aparece no leitor e a aba pode ser fechada.
+- **Feeds barrados:** com o leitor aberto, o navegador busca cada um no máximo uma vez por intervalo.
+
+### Segurança
+
+- Só busca endereços públicos: recusa `*.mindserv.org`, `localhost`, IP literal, portas fora de 80/443 e nomes locais (`.local`, `.lan`, `.internal`, `.ts.net` e afins), também depois de redirecionamentos.
+- Por padrão a busca vai sem os cookies do navegador. Os cookies só são usados nos feeds em que a opção **Usar meus cookies** estiver ligada no leitor, para textos de assinaturas próprias.
+- Quem fala com o servidor é a página do leitor, na mesma origem; o script não envia nada para outro lugar.
 
 ---
 
@@ -313,7 +349,7 @@ Essa abordagem é mais previsível, menos invasiva e mais fácil de debugar.
 
 ## Segurança e privacidade
 
-Os scripts de Instagram não armazenam credenciais. Os scripts de busca musical enviam somente o texto da consulta ao servidor slskd configurado e guardam a API key no armazenamento privado do gerenciador de userscripts.
+Os scripts de Instagram não armazenam credenciais. Os scripts de busca musical enviam somente o texto da consulta ao servidor slskd configurado e guardam a API key no armazenamento privado do gerenciador de userscripts. O do leitor pessoal só entrega as páginas buscadas ao próprio leitor e guarda no gerenciador apenas a captura em andamento.
 
 Ainda assim, userscripts rodam com acesso à página onde estão ativos. Instale apenas scripts que você consegue revisar ou em que confia.
 
@@ -350,6 +386,11 @@ Isso geralmente significa que a URL foi convertida, mas o Imginn não tem ou nã
 ---
 
 ## Changelog
+
+### 1.0.1 — Leitor pessoal: buscar pelo navegador
+
+- Primeira versão publicada: busca pelo navegador, «Abrir e capturar» e fila de feeds barrados.
+- Atualização automática pelo GitHub.
 
 ### 2.0.0 — RYM + Redacted → slskd search buttons
 
