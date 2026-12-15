@@ -1,9 +1,9 @@
 // ==UserScript==
 // @name         Leitor pessoal: buscar pelo navegador
 // @namespace    pessoal.mindserv.org
-// @version      1.0.1
-// @description  Quando um site barra o servidor de pessoal.mindserv.org, o seu navegador busca a página ou o feed (como você mesmo faria) e entrega ao leitor. Também captura a página aberta numa aba («Abrir e capturar»).
-// @match        https://pessoal.mindserv.org/*
+// @version      1.1.0
+// @description  Quando um site barra o servidor de rss.mindserv.org, o seu navegador busca a página ou o feed (como você mesmo faria) e entrega ao leitor. Também captura a página aberta numa aba («Abrir e capturar»).
+// @match        https://rss.mindserv.org/*
 // @match        *://*/*
 // @grant        GM_xmlhttpRequest
 // @grant        GM_setValue
@@ -20,8 +20,8 @@
 // ==/UserScript==
 (function () {
   "use strict";
-  var VERSAO = "1.0.1";
-  var SITE = "pessoal.mindserv.org";
+  var VERSAO = "1.1.0";
+  var SITE = "rss.mindserv.org";
   var LIMITE = 5 * 1024 * 1024;
 
   // Só internet pública: nada do homelab, da rede local, de IP literal ou de porta estranha. O servidor já confere

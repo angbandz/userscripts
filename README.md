@@ -8,7 +8,7 @@ Este repositório contém cinco userscripts:
 2. **Instagram to Imginn Global Redirect** — intercepta cliques em links do Instagram em praticamente qualquer site e redireciona para o equivalente direto no Imginn, exceto quando você já está dentro do próprio Instagram.
 3. **RYM → slskd Search** — adiciona uma busca direta do Rate Your Music no slskd.
 4. **RYM + Redacted → slskd search buttons** — oferece buscas separadas por artista, álbum ou ambos no RYM e em páginas selecionadas do Redacted.
-5. **Leitor pessoal: buscar pelo navegador** — quando um site barra o servidor do leitor de feeds de `pessoal.mindserv.org`, busca a página ou o feed pelo próprio navegador e entrega ao leitor.
+5. **Leitor pessoal: buscar pelo navegador** — quando um site barra o servidor do leitor de feeds de `rss.mindserv.org`, busca a página ou o feed pelo próprio navegador e entrega ao leitor.
 
 > Estes scripts foram feitos para uso pessoal. Sites como Instagram e Imginn mudam HTML, textos, rotas e comportamento com frequência. Se algo parar, provavelmente será necessário ajustar seletores, textos de botão ou mapeamento de URL.
 
@@ -92,16 +92,16 @@ Arquivo:
 scripts/pessoal-leitor-navegador.user.js
 ```
 
-Complemento do leitor de feeds de `pessoal.mindserv.org`. Alguns sites (Cloudflare e afins) recusam pedidos vindos de servidor; o mesmo endereço abre normalmente no navegador. O script deixa o leitor pedir ao navegador que busque a página ou o feed, sem trocar de identidade: o pedido sai com o user-agent e o IP de quem está lendo.
+Complemento do leitor de feeds de `rss.mindserv.org`. Alguns sites (Cloudflare e afins) recusam pedidos vindos de servidor; o mesmo endereço abre normalmente no navegador. O script deixa o leitor pedir ao navegador que busque a página ou o feed, sem trocar de identidade: o pedido sai com o user-agent e o IP de quem está lendo.
 
 ### Onde roda
 
 ```javascript
-@match https://pessoal.mindserv.org/*
+@match https://rss.mindserv.org/*
 @match *://*/*
 ```
 
-- **Em `pessoal.mindserv.org`:** marca a página como apta e atende aos pedidos do leitor com `GM_xmlhttpRequest`. Só ali o script busca alguma coisa.
+- **Em `rss.mindserv.org`:** marca a página como apta e atende aos pedidos do leitor com `GM_xmlhttpRequest`. Só ali o script busca alguma coisa.
 - **Nos demais sites:** só age na aba aberta por «Abrir e capturar», reconhecida por um código de uso único no fim do endereço (`#leitor-captura-…`). Nas outras páginas, lê o endereço e para, sem tocar na página.
 
 ### Como usar
