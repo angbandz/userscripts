@@ -1,8 +1,8 @@
 // ==UserScript==
 // @name         Leitor pessoal: buscar pelo navegador
 // @namespace    pessoal.mindserv.org
-// @version      1.1.0
-// @description  Quando um site barra o servidor de rss.mindserv.org, o seu navegador busca a página ou o feed (como você mesmo faria) e entrega ao leitor. Também captura a página aberta numa aba («Abrir e capturar»).
+// @version      1.2.0
+// @description  Quando um site barra o servidor de rss.mindserv.org, o seu navegador busca a página ou o feed (como você mesmo faria) e entrega ao leitor. Também captura a página aberta numa aba («Abrir e capturar») e guarda qualquer página em «Ler depois» (menu do Violentmonkey ou Alt+Shift+L).
 // @match        https://rss.mindserv.org/*
 // @match        *://*/*
 // @grant        GM_xmlhttpRequest
@@ -12,6 +12,7 @@
 // @grant        GM_listValues
 // @grant        GM_addValueChangeListener
 // @grant        GM_openInTab
+// @grant        GM_registerMenuCommand
 // @connect      *
 // @run-at       document-start
 // @noframes
@@ -20,7 +21,7 @@
 // ==/UserScript==
 (function () {
   "use strict";
-  var VERSAO = "1.1.0";
+  var VERSAO = "1.2.0";
   var SITE = "rss.mindserv.org";
   var LIMITE = 5 * 1024 * 1024;
 
@@ -93,7 +94,71 @@
     });
     GM_addValueChangeListener("capturado", function (nome, antigo, novo, remoto) { if (remoto) entregar(novo); });
     window.addEventListener("DOMContentLoaded", function () { setTimeout(function () { entregar(GM_getValue("capturado")); }, 800); });
+
+    // «Ler depois»: só a página /leitor/ler-depois entrega o que ficou guardado (uma aba só, sem pedido em dobro)
+    if (location.pathname === "/leitor/ler-depois") {
+      document.addEventListener("leitor:ler-depois-feito", function (ev) {
+        var p; try { p = JSON.parse(ev.detail); } catch (e) { return; }
+        GM_setValue("lerdepois-ok:" + p.nonce, { ok: !!p.ok, erro: p.erro || "", titulo: p.titulo || "", t: Date.now() });
+      });
+      window.addEventListener("DOMContentLoaded", function () {
+        setTimeout(function () {
+          GM_listValues().forEach(function (k) {
+            var v = GM_getValue(k);
+            if (k.indexOf("lerdepois-ok:") === 0 && (!v || Date.now() - (v.t || 0) > 60 * 60 * 1000)) GM_deleteValue(k);
+            if (k.indexOf("lerdepois:") !== 0) return;
+            GM_deleteValue(k);  // entregue uma vez só, mesmo com duas abas desta página abertas
+            if (!v || !v.url || Date.now() - (v.t || 0) > 24 * 60 * 60 * 1000) return;
+            emitir("leitor:ler-depois", { nonce: k.slice(10), url: v.url, titulo: v.titulo, html: v.html });
+          });
+        }, 500);
+      });
+    }
     return;
+  }
+
+  // ------------------------------------------------------------ em qualquer página: «Ler depois»
+  function aviso(texto, ruim) {
+    var a = document.getElementById("leitor-ler-depois");
+    if (!a) {
+      a = document.createElement("div");
+      a.id = "leitor-ler-depois";
+      a.setAttribute("role", "status");
+      a.setAttribute("style", "position:fixed;right:16px;bottom:16px;z-index:2147483647;max-width:min(420px,calc(100vw - 32px));" +
+        "font:600 15px/1.35 system-ui,sans-serif;padding:12px 16px;border-radius:12px;color:#fff;box-shadow:0 6px 24px rgba(0,0,0,.3)");
+      (document.body || document.documentElement).appendChild(a);
+    }
+    a.style.background = ruim ? "#8a2b2b" : "#1d5e6b";
+    a.textContent = texto;
+    clearTimeout(a._fim);
+    a._fim = setTimeout(function () { a.remove(); }, ruim ? 12000 : 5000);
+  }
+  function lerDepois() {
+    if (!permitido(location.href)) { aviso("Esta página não pode ir para a Leitura (endereço local ou do homelab).", true); return; }
+    var nonce = Math.random().toString(36).slice(2) + Date.now().toString(36);
+    var html = document.documentElement.outerHTML;
+    GM_setValue("lerdepois:" + nonce, { url: location.href.split("#")[0], titulo: document.title,
+      html: html.length > LIMITE ? html.slice(0, LIMITE) : html, t: Date.now() });
+    aviso("Mandando para Ler depois…");
+    var aba = GM_openInTab("https://" + SITE + "/leitor/ler-depois#receber", { active: false, insert: true });
+    var feito = false;
+    GM_addValueChangeListener("lerdepois-ok:" + nonce, function (nome, antigo, v) {
+      if (!v || feito) return;
+      feito = true;
+      GM_deleteValue(nome);
+      if (v.ok) { try { aba.close(); } catch (e) { /* a aba fica */ } }
+      aviso(v.ok ? "Guardado em Ler depois" + (v.titulo ? ": " + v.titulo : "") + "." + (v.erro ? " Sem o texto completo: " + v.erro + "." : "")
+                 : "Não guardei: " + (v.erro || "erro") + ".", !v.ok);
+    });
+    setTimeout(function () {
+      if (!feito) aviso("Sem confirmação ainda: veja a aba de " + SITE + " que ficou aberta (pode pedir para entrar). A página fica guardada no navegador por um dia.", true);
+    }, 25000);
+  }
+  if (window.top === window && permitido(location.href)) {
+    GM_registerMenuCommand("Ler depois na Leitura", lerDepois);
+    document.addEventListener("keydown", function (ev) {
+      if (ev.altKey && ev.shiftKey && !ev.ctrlKey && !ev.metaKey && (ev.key === "L" || ev.key === "l")) { ev.preventDefault(); lerDepois(); }
+    }, true);
   }
 
   // ------------------------------------------------------------ na aba do original

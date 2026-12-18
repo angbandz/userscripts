@@ -8,7 +8,7 @@ Este repositório contém cinco userscripts:
 2. **Instagram to Imginn Global Redirect** — intercepta cliques em links do Instagram em praticamente qualquer site e redireciona para o equivalente direto no Imginn, exceto quando você já está dentro do próprio Instagram.
 3. **RYM → slskd Search** — adiciona uma busca direta do Rate Your Music no slskd.
 4. **RYM + Redacted → slskd search buttons** — oferece buscas separadas por artista, álbum ou ambos no RYM e em páginas selecionadas do Redacted.
-5. **Leitor pessoal: buscar pelo navegador** — quando um site barra o servidor do leitor de feeds de `rss.mindserv.org`, busca a página ou o feed pelo próprio navegador e entrega ao leitor.
+5. **Leitor pessoal: buscar pelo navegador** — quando um site barra o servidor do leitor de feeds de `rss.mindserv.org`, busca a página ou o feed pelo próprio navegador e entrega ao leitor; também guarda qualquer página em «Ler depois».
 
 > Estes scripts foram feitos para uso pessoal. Sites como Instagram e Imginn mudam HTML, textos, rotas e comportamento com frequência. Se algo parar, provavelmente será necessário ajustar seletores, textos de botão ou mapeamento de URL.
 
@@ -102,19 +102,21 @@ Complemento do leitor de feeds de `rss.mindserv.org`. Alguns sites (Cloudflare e
 ```
 
 - **Em `rss.mindserv.org`:** marca a página como apta e atende aos pedidos do leitor com `GM_xmlhttpRequest`. Só ali o script busca alguma coisa.
-- **Nos demais sites:** só age na aba aberta por «Abrir e capturar», reconhecida por um código de uso único no fim do endereço (`#leitor-captura-…`). Nas outras páginas, lê o endereço e para, sem tocar na página.
+- **Nos demais sites:** registra o comando «Ler depois na Leitura» no menu do gerenciador e o atalho Alt+Shift+L, que só fazem algo quando acionados. Fora isso, só age na aba aberta por «Abrir e capturar», reconhecida por um código de uso único no fim do endereço (`#leitor-captura-…`).
 
 ### Como usar
 
 - **Buscar pelo meu navegador:** na matéria sem texto completo, o leitor tenta sozinho quando o site já barrou o servidor; o botão repete a tentativa.
 - **Abrir e capturar:** abre o original numa aba. Depois de passar pela verificação, se houver, clique em **Mandar para a Leitura**; o texto aparece no leitor e a aba pode ser fechada.
 - **Feeds barrados:** com o leitor aberto, o navegador busca cada um no máximo uma vez por intervalo.
+- **Ler depois:** em qualquer página, use «Ler depois na Leitura» no menu do Violentmonkey ou aperte Alt+Shift+L. A página vai como está no navegador, inclusive o texto de sites que você assina: o script guarda o HTML no armazenamento do próprio gerenciador e abre `rss.mindserv.org/leitor/ler-depois` numa aba em segundo plano, que entrega a página ao leitor e é fechada ao confirmar. Se o site pedir login, a aba fica aberta; a página espera até um dia.
 
 ### Segurança
 
 - Só busca endereços públicos: recusa `*.mindserv.org`, `localhost`, IP literal, portas fora de 80/443 e nomes locais (`.local`, `.lan`, `.internal`, `.ts.net` e afins), também depois de redirecionamentos.
 - Por padrão a busca vai sem os cookies do navegador. Os cookies só são usados nos feeds em que a opção **Usar meus cookies** estiver ligada no leitor, para textos de assinaturas próprias.
 - Quem fala com o servidor é a página do leitor, na mesma origem; o script não envia nada para outro lugar.
+- «Ler depois» recusa as mesmas páginas (homelab, rede local, IP literal) e só envia a página quando você aciona o comando.
 
 ---
 
