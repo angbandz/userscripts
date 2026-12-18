@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Leitor pessoal: buscar pelo navegador
 // @namespace    pessoal.mindserv.org
-// @version      1.2.0
+// @version      1.2.1
 // @description  Quando um site barra o servidor de rss.mindserv.org, o seu navegador busca a página ou o feed (como você mesmo faria) e entrega ao leitor. Também captura a página aberta numa aba («Abrir e capturar») e guarda qualquer página em «Ler depois» (menu do Violentmonkey ou Alt+Shift+L).
 // @match        https://rss.mindserv.org/*
 // @match        *://*/*
@@ -21,7 +21,7 @@
 // ==/UserScript==
 (function () {
   "use strict";
-  var VERSAO = "1.2.0";
+  var VERSAO = "1.2.1";
   var SITE = "rss.mindserv.org";
   var LIMITE = 5 * 1024 * 1024;
 
@@ -99,6 +99,7 @@
     if (location.pathname === "/leitor/ler-depois") {
       document.addEventListener("leitor:ler-depois-feito", function (ev) {
         var p; try { p = JSON.parse(ev.detail); } catch (e) { return; }
+        GM_deleteValue("lerdepois:" + p.nonce);  // só sai da fila com resposta do servidor (repetir é inofensivo)
         GM_setValue("lerdepois-ok:" + p.nonce, { ok: !!p.ok, erro: p.erro || "", titulo: p.titulo || "", t: Date.now() });
       });
       window.addEventListener("DOMContentLoaded", function () {
@@ -107,8 +108,7 @@
             var v = GM_getValue(k);
             if (k.indexOf("lerdepois-ok:") === 0 && (!v || Date.now() - (v.t || 0) > 60 * 60 * 1000)) GM_deleteValue(k);
             if (k.indexOf("lerdepois:") !== 0) return;
-            GM_deleteValue(k);  // entregue uma vez só, mesmo com duas abas desta página abertas
-            if (!v || !v.url || Date.now() - (v.t || 0) > 24 * 60 * 60 * 1000) return;
+            if (!v || !v.url || Date.now() - (v.t || 0) > 24 * 60 * 60 * 1000) { GM_deleteValue(k); return; }
             emitir("leitor:ler-depois", { nonce: k.slice(10), url: v.url, titulo: v.titulo, html: v.html });
           });
         }, 500);
@@ -133,7 +133,10 @@
     clearTimeout(a._fim);
     a._fim = setTimeout(function () { a.remove(); }, ruim ? 12000 : 5000);
   }
+  var ultimo = 0;
   function lerDepois() {
+    if (Date.now() - ultimo < 10000) return;  // um envio por vez
+    ultimo = Date.now();
     if (!permitido(location.href)) { aviso("Esta página não pode ir para a Leitura (endereço local ou do homelab).", true); return; }
     var nonce = Math.random().toString(36).slice(2) + Date.now().toString(36);
     var html = document.documentElement.outerHTML;
@@ -157,7 +160,8 @@
   if (window.top === window && permitido(location.href)) {
     GM_registerMenuCommand("Ler depois na Leitura", lerDepois);
     document.addEventListener("keydown", function (ev) {
-      if (ev.altKey && ev.shiftKey && !ev.ctrlKey && !ev.metaKey && (ev.key === "L" || ev.key === "l")) { ev.preventDefault(); lerDepois(); }
+      // só a tecla de verdade: a página não pode disparar o envio com um evento sintético
+      if (ev.isTrusted && ev.altKey && ev.shiftKey && !ev.ctrlKey && !ev.metaKey && ev.code === "KeyL") { ev.preventDefault(); lerDepois(); }
     }, true);
   }
 
